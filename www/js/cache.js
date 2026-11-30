@@ -77,7 +77,50 @@
     return Date.now() - at > MAX_AGE_MS;
   }
 
+  /** The app's own snapshot is written just before its forecast is cached; the background job's is later. */
+  const WIDGET_NEWER_MS = 60 * 1000;
+
+  /**
+   * The widget's background job downloads "now" every 30 minutes, while the cached forecast is as old as
+   * the app's last load. When the widget snapshot (JSON string or object) is the newer of the two, returns
+   * the cached forecast with the snapshot's temperature, condition, UV and AQI laid over it, so the app
+   * opens on the numbers the widget showed. Feels-like is cleared: the snapshot has none.
+   * @returns {{data: object, at: number}|null} null when the snapshot is older, for another place or unit
+   */
+  function withWidgetSnapshot(cached, snapshot, units) {
+    if (!cached || !cached.data || !cached.data.current || !snapshot) return null;
+    let s = snapshot;
+    if (typeof s === 'string') {
+      try {
+        s = JSON.parse(s);
+      } catch (_) {
+        return null;
+      }
+    }
+    const temp = s ? parseInt(s.temp, 10) : NaN;
+    if (!isFinite(temp) || !s.updatedAt) return null;
+    if (s.updatedAt - (cached.at || 0) < WIDGET_NEWER_MS) return null;
+    if (s.units !== units) return null;
+    if (!cached.loc || !cached.loc.label || s.label !== cached.loc.label) return null;
+
+    const current = Object.assign({}, cached.data.current, {
+      temperature_2m: temp,
+      apparent_temperature: null,
+    });
+    if (s.weatherCode != null && s.weatherCode >= 0) current.weather_code = s.weatherCode;
+    if (s.isDay === 0 || s.isDay === 1) current.is_day = s.isDay;
+    if (s.uv != null) current.uv_index = s.uv;
+    // fromWidget: Today dims the tiles still from the older forecast (wind, humidity, ...) until a download lands
+    const data = Object.assign({}, cached.data, { current: current, fromWidget: true });
+    if (s.aqi != null && cached.data.air_quality) {
+      data.air_quality = Object.assign({}, cached.data.air_quality);
+      data.air_quality[units !== 'metric' ? 'us_aqi' : 'european_aqi'] = s.aqi;
+    }
+    return { data: data, at: s.updatedAt };
+  }
+
   global.PureSkyCache = {
+    withWidgetSnapshot: withWidgetSnapshot,
     saveForecast: saveForecast,
     loadForecast: loadForecast,
     ageLabel: ageLabel,
