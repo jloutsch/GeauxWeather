@@ -446,8 +446,9 @@
     // Degree is a separate hang-off glyph so digits stay optically centered
     if (tempNow) tempNow.setAttribute('aria-label', t + ' degrees');
     document.getElementById('cond-now').textContent = cond.icon + ' ' + cond.text;
+    // Blank while a widget snapshot stands in for "now" (it has no feels-like), until the download lands
     document.getElementById('feels').textContent =
-      'Feels ' + Math.round(c.apparent_temperature) + deg;
+      c.apparent_temperature != null ? 'Feels ' + Math.round(c.apparent_temperature) + deg : 'Updating…';
 
     // Sunrise / sunset for today
     const riseEl = document.getElementById('sunrise-now');
@@ -916,15 +917,48 @@
       console.error(err);
       setStatus('Could not load forecast');
       const cached = window.PureSkyCache ? window.PureSkyCache.loadForecast() : null;
-      if (cached && cached.data) {
+      // Already showing the cache with the widget's newer "now" over it: keep that rather than step back
+      const widgetShown = todayEl && todayEl.classList.contains('widget-fresh');
+      if (cached && cached.data && !widgetShown) {
         renderAll(cached.data);
         lastUpdatedAt = cached.at || null;
-        const age = window.PureSkyCache.ageLabel(cached.at);
+      }
+      if (cached && cached.data) {
+        const age = window.PureSkyCache.ageLabel(widgetShown ? lastUpdatedAt : cached.at);
         setStatus('Offline · last known' + (age ? ' (' + age + ')' : ''), 4000);
       }
     } finally {
-      if (todayEl) todayEl.classList.remove('loading');
+      if (todayEl) todayEl.classList.remove('loading', 'widget-fresh');
     }
+  }
+
+  /**
+   * The cached forecast for `loc` with the widget's newer "now" laid over it (PureSkyCache.withWidgetSnapshot),
+   * or the plain cached forecast; null when nothing is cached for this place. Marks Today so the temperature
+   * is not dimmed as stale while the download runs.
+   * @returns {Promise<{data: object, at: number, fromWidget: boolean}|null>}
+   */
+  async function cachedWithWidget(loc) {
+    const C = window.PureSkyCache;
+    const cached = C && C.loadForecast();
+    if (!cached || !cached.data || !cached.loc || !loc || cached.loc.lat !== loc.lat || cached.loc.lon !== loc.lon) {
+      return null;
+    }
+    let merged = null;
+    try {
+      const prefs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Preferences;
+      if (prefs && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+        const res = await prefs.get({ key: 'geauxweather_widget' });
+        merged = C.withWidgetSnapshot(cached, res && res.value, units);
+      }
+    } catch (e) {
+      console.warn('widget snapshot read skipped', e);
+    }
+    const todayEl = document.getElementById('screen-today');
+    if (todayEl) todayEl.classList.toggle('widget-fresh', !!merged);
+    return merged
+      ? { data: merged.data, at: merged.at, fromWidget: true }
+      : { data: cached.data, at: cached.at || null, fromWidget: false };
   }
 
   /** Open a saved place as the home screen */
@@ -1659,18 +1693,12 @@
     }
 
     if (saved && saved.lat != null) {
-      const cached = window.PureSkyCache && window.PureSkyCache.loadForecast();
-      if (
-        cached &&
-        cached.data &&
-        cached.loc &&
-        cached.loc.lat === saved.lat &&
-        cached.loc.lon === saved.lon
-      ) {
+      const cached = await cachedWithWidget(saved);
+      if (cached) {
         homeLoc = saved;
         locNameEl.textContent = saved.label || '—';
         renderAll(cached.data);
-        lastUpdatedAt = cached.at || null;
+        lastUpdatedAt = cached.at;
         const age = window.PureSkyCache.ageLabel(cached.at);
         setStatus(age ? 'Cached · ' + age : 'Cached');
       }
@@ -1696,7 +1724,15 @@
     if (!homeLoc || homeLoc.lat == null) return;
     const age = lastUpdatedAt ? Date.now() - lastUpdatedAt : Infinity;
     if (age < WEATHER_STALE_MS) return;
+    const todayEl = document.getElementById('screen-today');
+    if (todayEl && todayEl.classList.contains('loading')) return; // a load is already running (app open)
     try {
+      // Back from the background (often a widget tap): show the widget's newer "now" while the download runs
+      const loc = homeLoc;
+      const cached = await cachedWithWidget(loc);
+      if (homeLoc !== loc) return; // the user picked another place meanwhile, which loads on its own
+      if (cached && cached.fromWidget) renderAll(cached.data);
+      setStatus('Updating…');
       await loadHomeWeather(homeLoc, true, { forceMapView: false });
     } catch (e) {
       console.warn('auto weather refresh failed', reason, e);

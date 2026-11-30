@@ -1182,6 +1182,11 @@ button.setting-btn:active {
 .loading .cond-now {
   opacity: 0.4;
 }
+/* Temperature and condition came from the widget's newer snapshot: not stale, so not dimmed */
+.loading.widget-fresh .temp-now,
+.loading.widget-fresh .cond-now {
+  opacity: 1;
+}
 
 /* Search overlay */
 .overlay {
