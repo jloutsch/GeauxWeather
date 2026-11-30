@@ -52,6 +52,15 @@ test('a newer widget snapshot replaces the cached "now"', () => {
   assert.equal(src.data.air_quality.us_aqi, 40);
 });
 
+test('where the cache has an EPA reading, the widget AQI replaces it', () => {
+  const src = cached();
+  src.data.air_quality.epa_aqi = 30;
+  const out = C.withWidgetSnapshot(src, snapshot(), 'imperial');
+  assert.equal(out.data.air_quality.epa_aqi, 55);
+  assert.equal(out.data.air_quality.us_aqi, 40);
+  assert.equal(src.data.air_quality.epa_aqi, 30); // the cached forecast is not modified
+});
+
 test('metric snapshots fill the EU AQI, and negative temperatures parse', () => {
   const out = C.withWidgetSnapshot(cached(), snapshot({ temp: '-5°', units: 'metric' }), 'metric');
   assert.equal(out.data.current.temperature_2m, -5);

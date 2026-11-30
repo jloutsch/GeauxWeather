@@ -506,14 +506,16 @@
       },
     ];
 
-    // Air Quality Index (Open-Meteo CAMS) — US AQI for imperial, European AQI for metric
+    // Air Quality Index — US AQI for imperial (a nearby EPA monitor's reading when there is one, else the
+    // Open-Meteo CAMS model), European AQI for metric
     const aq = data.air_quality;
     if (aq) {
       const useUs = units !== 'metric';
-      const aqiVal = useUs ? aq.us_aqi : aq.european_aqi;
+      const measured = useUs && aq.epa_aqi != null;
+      const aqiVal = aqiForUnits(aq);
       const band = useUs ? W.usAqiLabel(aqiVal) : W.euAqiLabel(aqiVal);
       metrics.splice(3, 0, {
-        label: useUs ? 'AQI (US)' : 'AQI (EU)',
+        label: measured ? 'AQI (EPA)' : useUs ? 'AQI (US)' : 'AQI (EU)',
         value:
           aqiVal != null
             ? Math.round(aqiVal) + (band.text !== '—' ? ' · ' + band.text : '')
@@ -830,7 +832,8 @@
 
   function aqiForUnits(aq) {
     if (!aq) return null;
-    const v = units !== 'metric' ? aq.us_aqi : aq.european_aqi;
+    const us = aq.epa_aqi != null ? aq.epa_aqi : aq.us_aqi; // measured before modeled
+    const v = units !== 'metric' ? us : aq.european_aqi;
     return v != null ? v : null;
   }
 
@@ -904,6 +907,8 @@
 
     try {
       const data = await W.fetchForecast(loc.lat, loc.lon, units);
+      // Measured AQI from a nearby EPA monitor, when there is one (Today tile and widget only)
+      if (window.GeauxEpa) await window.GeauxEpa.attach(loc, data, units);
       renderAll(data);
       // Only after a network load: the cached render on app open would double the alert requests
       if (window.PureSkySevere && window.PureSkySevere.renderActiveList) {

@@ -208,7 +208,10 @@ public class WidgetRefreshWorker extends Worker {
             snap.put("high", dailyTemp(d, "temperature_2m_max"));
             snap.put("low", dailyTemp(d, "temperature_2m_min"));
             if (c.has("uv_index") && !c.isNull("uv_index")) snap.put("uv", c.getDouble("uv_index"));
-            double aqi = currentAqi(loc, !"metric".equals(units));
+            boolean usAqi = !"metric".equals(units);
+            // A nearby EPA monitor's reading when there is one (US AQI only), else the model's
+            double aqi = usAqi ? EpaAqi.current(prefs, loc) : Double.NaN;
+            if (Double.isNaN(aqi)) aqi = currentAqi(loc, usAqi);
             // A failed air-quality download keeps the last reading rather than blanking the widget
             if (Double.isNaN(aqi) && prev != null) aqi = prev.optDouble("aqi", Double.NaN);
             if (!Double.isNaN(aqi)) snap.put("aqi", aqi);
