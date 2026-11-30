@@ -114,7 +114,9 @@
     const data = Object.assign({}, cached.data, { current: current, fromWidget: true });
     if (s.aqi != null && cached.data.air_quality) {
       data.air_quality = Object.assign({}, cached.data.air_quality);
-      data.air_quality[units !== 'metric' ? 'us_aqi' : 'european_aqi'] = s.aqi;
+      // Where the forecast had an EPA monitor reading, the widget's AQI replaces that: Today shows it first
+      const usField = cached.data.air_quality.epa_aqi != null ? 'epa_aqi' : 'us_aqi';
+      data.air_quality[units !== 'metric' ? usField : 'european_aqi'] = s.aqi;
     }
     return { data: data, at: s.updatedAt };
   }
