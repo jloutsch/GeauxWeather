@@ -438,6 +438,10 @@
     const windU = U.windLabel();
 
     setSkyMood(c.weather_code, night);
+    // The widget's newer "now" over an older forecast: the temperature is fresh, the other tiles are not
+    const fromWidget = !!data.fromWidget;
+    const todayEl = document.getElementById('screen-today');
+    if (todayEl) todayEl.classList.toggle('widget-fresh', fromWidget);
 
     const t = Math.round(c.temperature_2m);
     const tempNum = document.getElementById('temp-num');
@@ -515,9 +519,12 @@
 
     document.getElementById('metrics-today').innerHTML = metrics
       .map(function (m) {
+        // UV and AQI come from the widget snapshot; the rest are from the older forecast
+        const old = fromWidget && m.label !== 'UV' && m.label.indexOf('AQI') !== 0;
         return (
           '<div class="metric' +
           (m.aqiKey ? ' aqi-' + m.aqiKey : '') +
+          (old ? ' metric-old' : '') +
           '"><div class="metric-label">' +
           m.label +
           '</div><div class="metric-value">' +
@@ -927,15 +934,16 @@
         const age = window.PureSkyCache.ageLabel(widgetShown ? lastUpdatedAt : cached.at);
         setStatus('Offline · last known' + (age ? ' (' + age + ')' : ''), 4000);
       }
+      // Nothing is updating any more; the old tiles stay dimmed until a download succeeds
+      if (widgetShown) document.getElementById('feels').textContent = 'Feels —°';
     } finally {
-      if (todayEl) todayEl.classList.remove('loading', 'widget-fresh');
+      if (todayEl) todayEl.classList.remove('loading');
     }
   }
 
   /**
    * The cached forecast for `loc` with the widget's newer "now" laid over it (PureSkyCache.withWidgetSnapshot),
-   * or the plain cached forecast; null when nothing is cached for this place. Marks Today so the temperature
-   * is not dimmed as stale while the download runs.
+   * or the plain cached forecast; null when nothing is cached for this place.
    * @returns {Promise<{data: object, at: number, fromWidget: boolean}|null>}
    */
   async function cachedWithWidget(loc) {
@@ -954,8 +962,6 @@
     } catch (e) {
       console.warn('widget snapshot read skipped', e);
     }
-    const todayEl = document.getElementById('screen-today');
-    if (todayEl) todayEl.classList.toggle('widget-fresh', !!merged);
     return merged
       ? { data: merged.data, at: merged.at, fromWidget: true }
       : { data: cached.data, at: cached.at || null, fromWidget: false };

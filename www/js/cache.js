@@ -110,7 +110,8 @@
     if (s.weatherCode != null && s.weatherCode >= 0) current.weather_code = s.weatherCode;
     if (s.isDay === 0 || s.isDay === 1) current.is_day = s.isDay;
     if (s.uv != null) current.uv_index = s.uv;
-    const data = Object.assign({}, cached.data, { current: current });
+    // fromWidget: Today dims the tiles still from the older forecast (wind, humidity, ...) until a download lands
+    const data = Object.assign({}, cached.data, { current: current, fromWidget: true });
     if (s.aqi != null && cached.data.air_quality) {
       data.air_quality = Object.assign({}, cached.data.air_quality);
       data.air_quality[units !== 'metric' ? 'us_aqi' : 'european_aqi'] = s.aqi;

@@ -46,6 +46,8 @@ test('a newer widget snapshot replaces the cached "now"', () => {
   assert.equal(out.data.current.apparent_temperature, null); // the snapshot has no feels-like
   assert.equal(out.data.current.wind_speed_10m, 4); // the rest stays from the cache
   assert.equal(out.data.daily, src.data.daily);
+  assert.equal(out.data.fromWidget, true); // Today dims the tiles still from the cache
+  assert.equal(src.data.fromWidget, undefined);
   assert.equal(src.data.current.temperature_2m, 61.2); // the cached forecast is not modified
   assert.equal(src.data.air_quality.us_aqi, 40);
 });

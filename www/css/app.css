@@ -1187,6 +1187,10 @@ button.setting-btn:active {
 .loading.widget-fresh .cond-now {
   opacity: 1;
 }
+/* Wind, humidity, dew point, ... are still from the older forecast: dimmed until a download succeeds */
+.widget-fresh .metric-old {
+  opacity: 0.4;
+}
 
 /* Search overlay */
 .overlay {
