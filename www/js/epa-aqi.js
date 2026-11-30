@@ -152,7 +152,8 @@
       for (let back = 1; back <= 2; back++) {
         const stamp = fileStamp(now, back);
         if (saved && saved.stamp === stamp) return saved.aqi;
-        const res = await doFetch(fileUrl(stamp));
+        // no-store: the 1 MB file is read once here; the WebView's disk cache would otherwise keep a copy
+        const res = await doFetch(fileUrl(stamp), { cache: 'no-store' });
         if (res.status === 404) continue;
         if (!res.ok) break;
         const found = scan(await res.text(), lat, lon);

@@ -72,8 +72,9 @@ test('files are named by UTC hour', () => {
 /** A server holding the given file stamps; records every request. */
 function server(stamps, body) {
   const calls = [];
-  const fetch = async (url) => {
+  const fetch = async (url, init) => {
     calls.push(url);
+    assert.equal(init && init.cache, 'no-store', 'the file must not be kept in the WebView cache');
     const stamp = /HourlyAQObs_(\d{10})\.dat$/.exec(url)[1];
     assert.ok(url.includes('/airnow/' + stamp.slice(0, 4) + '/' + stamp.slice(0, 8) + '/'), url);
     if (!stamps.includes(stamp)) return { ok: false, status: 404, text: async () => '' };
